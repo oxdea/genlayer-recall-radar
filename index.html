@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RecallRadar — GenLayer product safety checks</title>
+<style>
+body{font-family:Inter,system-ui,sans-serif;margin:0;background:#160f08;color:#fdf3e7}main{max-width:1080px;margin:auto;padding:36px 20px 70px}
+h1{font-size:52px;margin:8px 0}.sub{color:#d8c3ab;font-size:18px;line-height:1.55}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:24px}@media(max-width:800px){.grid{grid-template-columns:1fr}h1{font-size:38px}}
+.card{background:#241708;border:1px solid #5c3d1a;border-radius:18px;padding:22px}label{display:block;font-size:13px;color:#d8c3ab;margin:14px 0 6px}
+input,textarea{width:100%;box-sizing:border-box;background:#160f08;color:#fff;border:1px solid #7a5527;border-radius:10px;padding:11px;font:inherit}
+button{background:#ffb020;color:#241300;border:0;border-radius:11px;padding:12px 18px;font-weight:800;cursor:pointer;margin-top:16px}button.alt{background:#3d2a12;color:#ffe3b3}
+pre{white-space:pre-wrap;word-break:break-word;background:#0d0803;border-radius:12px;padding:16px;min-height:80px;color:#ffd9a0}.pill{display:inline-block;background:#4a2c07;color:#ffbe55;padding:5px 10px;border-radius:99px;font-size:13px}a{color:#ffcf87}
+</style></head><body><main>
+<span class="pill">GenLayer studionet · Intelligent Contract</span>
+<h1>📡 RecallRadar</h1>
+<p class="sub">Evidence-backed product safety checks. Register a product watch with an official recall source; GenLayer validators fetch that source and record a recalled / not recalled / insufficient-evidence verdict with the hazard, remedy and a quoted evidence line.</p>
+<p>Contract: <code id="addr">not deployed yet</code> · <span id="counts"></span> · <a href="https://github.com/oxdea/genlayer-recall-radar">GitHub</a></p>
+<button id="testacct">Use funded test account</button> <button class="alt" id="connect">Connect wallet</button> <button class="alt" id="deploy">Deploy contract to studionet</button>
+<div class="grid">
+<section class="card"><h2>1 · Register product watch</h2>
+<label>Product</label><input id="wproduct" value="lithium-ion battery packs and power banks">
+<label>Brand / model</label><input id="wbrand" value="any brand listed by CPSC">
+<label>Region</label><input id="wregion" value="United States">
+<label>Official recall source URL</label><input id="wsource" value="https://www.cpsc.gov/Recalls">
+<button id="register">Register watch on-chain</button></section>
+<section class="card"><h2>2 · Check recall status</h2>
+<label>Watch ID</label><input id="cwatch" value="0">
+<p class="sub">Validators fetch the stored official source and judge only from that text. The verdict, hazard, remedy and evidence quote are stored on-chain.</p>
+<button id="check">Check with validators</button></section>
+</div>
+<section class="card" style="margin-top:18px"><h2>Result / on-chain record</h2>
+<label>Look up check ID</label><input id="lookup" value="0"><button class="alt" id="load">Load check</button>
+<pre id="out">Click “Use funded test account”, register the pre-filled watch, then run the check. Expected: a recalled / not_recalled / insufficient_evidence verdict with an evidence quote stored on-chain. Loading a check needs no wallet.</pre></section>
+</main>
+<script type="module">
+import { createClient, createAccount } from "https://esm.sh/genlayer-js@2.2.0";
+import { studionet } from "https://esm.sh/genlayer-js@2.2.0/chains";
+import { TransactionStatus } from "https://esm.sh/genlayer-js@2.2.0/types";
+let CONTRACT = localStorage.getItem("recallRadarContract") || "";
+const RAW = "https://raw.githubusercontent.com/oxdea/genlayer-recall-radar/main/contracts/recall_radar.py";
+const $ = id => document.getElementById(id);
+const out = m => { $("out").textContent = typeof m === "string" ? m : JSON.stringify(m, (k,v)=>typeof v==="bigint"?String(v):v, 2); };
+let account = null, genAcct = null;
+const savedPk = localStorage.getItem("recallRadarPk");
+if(savedPk){ try{ genAcct = createAccount(savedPk); }catch(e){} }
+const readClient = () => createClient({ chain: studionet });
+const writeClient = () => genAcct ? createClient({ chain: studionet, account: genAcct }) : createClient({ chain: studionet, account, provider: window.ethereum });
+async function refresh(){
+  $("addr").textContent = CONTRACT || "not deployed yet — use Deploy";
+  if(!CONTRACT) return;
+  try{ const r = await readClient().readContract({ address: CONTRACT, functionName: "get_counts", args: [] });
+    $("counts").textContent = "on-chain counts: " + r; }catch(e){ $("counts").textContent = "counts unavailable: " + e.message; }
+}
+async function ensureTestAccount(){
+  if(!genAcct){ genAcct = createAccount(); localStorage.setItem("recallRadarPk", genAcct.privateKey); }
+  const client = createClient({ chain: studionet, account: genAcct });
+  try{ await client.fundAccount({ address: genAcct.address, amount: 1000000000000000000n }); }catch(e){}
+  $("testacct").textContent = "Test account " + genAcct.address.slice(0,6) + "…" + genAcct.address.slice(-4);
+  return genAcct;
+}
+async function send(functionName, args){
+  if(!CONTRACT) throw new Error("Deploy the contract first.");
+  if(!genAcct && !account) await ensureTestAccount();
+  const client = writeClient(); let fees;
+  try{ fees = await client.estimateTransactionFeesForWrite({ contractAddress: CONTRACT, functionName, args }); }
+  catch(e){ fees = await client.estimateTransactionFees({ type: "write", contractAddress: CONTRACT, functionName, args }); }
+  const hash = await client.writeContract({ address: CONTRACT, functionName, args, value: 0n, fees });
+  out("Transaction sent: " + hash + "\nWaiting for validator consensus (ACCEPTED)…");
+  const receipt = await client.waitForTransactionReceipt({ hash, status: TransactionStatus.ACCEPTED, interval: 5000, retries: 60 });
+  out({ hash, status: receipt.statusName || receipt.status, result: receipt.data?.result ?? receipt });
+  await refresh(); return receipt;
+}
+$("testacct").onclick = async () => { try{ const a = await ensureTestAccount(); out("Funded studionet test account ready: " + a.address); }catch(e){ out("Error: " + e.message); } };
+$("connect").onclick = async () => { try{
+  if(!window.ethereum) throw new Error("No injected wallet found — use the funded test account instead.");
+  const accs = await window.ethereum.request({ method: "eth_requestAccounts" }); account = accs[0]; genAcct = null;
+  $("connect").textContent = "Connected " + account.slice(0,6) + "…" + account.slice(-4); out("Wallet connected: " + account);
+}catch(e){ out("Error: " + e.message); } };
+$("deploy").onclick = async () => { try{
+  const acct = await ensureTestAccount(); const client = createClient({ chain: studionet, account: acct });
+  const code = await (await fetch(RAW)).text();
+  let fees; try{ fees = await client.estimateTransactionFeesForDeploy({ code, args: [] }); }
+  catch(e){ fees = await client.estimateTransactionFees({ type: "deploy", code, args: [] }); }
+  out("Deploying from " + acct.address + " with estimated fees…");
+  const hash = await client.deployContract({ code, args: [], fees });
+  out("Deploy tx: " + hash + "\nWaiting for ACCEPTED…");
+  const receipt = await client.waitForTransactionReceipt({ hash, status: TransactionStatus.ACCEPTED, interval: 5000, retries: 60 });
+  const addr = receipt.data?.contract_address || receipt.contractAddress || receipt.data?.contractAddress;
+  if(addr){ CONTRACT = addr; localStorage.setItem("recallRadarContract", addr); }
+  out({ deployTx: hash, contractAddress: addr, status: receipt.statusName || receipt.status }); await refresh();
+}catch(e){ out("Deploy error: " + (e.message || e)); } };
+$("register").onclick = async () => { try{ await send("register_watch", [$("wproduct").value, $("wbrand").value, $("wregion").value, $("wsource").value]); }catch(e){ out("Error: " + e.message); } };
+$("check").onclick = async () => { try{ await send("check_watch", [$("cwatch").value]); }catch(e){ out("Error: " + e.message); } };
+$("load").onclick = async () => { try{
+  const r = await readClient().readContract({ address: CONTRACT, functionName: "get_check", args: [$("lookup").value] });
+  out(JSON.parse(r));
+}catch(e){ out("Error: " + e.message); } };
+refresh();
+</script></body></html>
