@@ -16,25 +16,25 @@ pre{white-space:pre-wrap;word-break:break-word;background:#0d0803;border-radius:
 <button id="testacct">Use funded test account</button> <button class="alt" id="connect">Connect wallet</button> <button class="alt" id="deploy">Deploy contract to studionet</button>
 <div class="grid">
 <section class="card"><h2>1 · Register product watch</h2>
-<label>Product</label><input id="wproduct" value="lithium-ion battery packs and power banks">
-<label>Brand / model</label><input id="wbrand" value="any brand listed by CPSC">
+<label>Product</label><input id="wproduct" value="rechargeable hand warmers">
+<label>Brand / model</label><input id="wbrand" value="CLAM Outdoors model OC-H01">
 <label>Region</label><input id="wregion" value="United States">
-<label>Official recall source URL</label><input id="wsource" value="https://www.cpsc.gov/Recalls">
+<label>Official recall source URL</label><input id="wsource" value="https://www.cpsc.gov/Recalls/2027/CLAM-Outdoors-Recalls-Rechargeable-Hand-Warmers-Due-to-Risk-of-Serious-Injury-or-Death-from-Fire-and-Burn-Hazards">
 <button id="register">Register watch on-chain</button></section>
 <section class="card"><h2>2 · Check recall status</h2>
-<label>Watch ID</label><input id="cwatch" value="0">
+<label>Watch ID</label><input id="cwatch" value="1">
 <p class="sub">Validators fetch the stored official source and judge only from that text. The verdict, hazard, remedy and evidence quote are stored on-chain.</p>
 <button id="check">Check with validators</button></section>
 </div>
 <section class="card" style="margin-top:18px"><h2>Result / on-chain record</h2>
-<label>Look up check ID</label><input id="lookup" value="0"><button class="alt" id="load">Load check</button>
+<label>Look up check ID</label><input id="lookup" value="1"><button class="alt" id="load">Load check</button>
 <pre id="out">Click “Use funded test account”, register the pre-filled watch, then run the check. Expected: a recalled / not_recalled / insufficient_evidence verdict with an evidence quote stored on-chain. Loading a check needs no wallet.</pre></section>
 </main>
 <script type="module">
 import { createClient, createAccount } from "https://esm.sh/genlayer-js@2.2.0";
 import { studionet } from "https://esm.sh/genlayer-js@2.2.0/chains";
 import { TransactionStatus } from "https://esm.sh/genlayer-js@2.2.0/types";
-let CONTRACT = localStorage.getItem("recallRadarContract") || "";
+let CONTRACT = "0x7C1c587F4F8F3Eb90ff0C44c388a8112A0e93594";
 const RAW = "https://raw.githubusercontent.com/oxdea/genlayer-recall-radar/main/contracts/recall_radar.py";
 const $ = id => document.getElementById(id);
 const out = m => { $("out").textContent = typeof m === "string" ? m : JSON.stringify(m, (k,v)=>typeof v==="bigint"?String(v):v, 2); };
